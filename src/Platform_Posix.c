@@ -24,6 +24,7 @@
 #include <string.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/types.h>
@@ -804,8 +805,13 @@ cc_result Socket_Create(cc_socket* s, cc_sockaddr* addr) {
 	int fd = socket(raw->sa_family, SOCK_STREAM, IPPROTO_TCP);
 	if (fd != -1) SetCloseOnExec(fd);
 
-	*s = fd; 
-	return fd == -1 ? errno : 0;
+	*s = fd;
+	if (fd == -1) return errno;
+
+	{ int optval = 1;
+	  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &optval, sizeof(optval)); }
+
+	return 0;
 }
 
 #ifdef CC_BUILD_HPUX

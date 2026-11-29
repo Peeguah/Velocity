@@ -61,6 +61,7 @@ typedef _UINT_PTR SOCKET;
 #define SOCK_STREAM 1
 
 #define IPPROTO_TCP 6
+#define TCP_NODELAY 0x0001
 
 #define SOL_SOCKET 0xffff
 

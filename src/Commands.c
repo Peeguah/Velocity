@@ -36,7 +36,7 @@ cc_bool NoPush_enabled = false;
 cc_bool NoCamGravity_enabled = false;
 cc_bool Nametags_enabled = false;
 cc_bool Strafe_enabled = false;
-cc_bool InfJump_enabled = false;
+cc_bool Airjump_enabled = false;
 cc_bool FastClimb_enabled = false;
 cc_bool NoClickDelay_enabled = false;
 cc_bool Spin_enabled = false;
@@ -66,6 +66,7 @@ cc_bool Glide_enabled = false;
 cc_bool NoKnockback_enabled = false;
 cc_bool ForcePlace_enabled = false;
 cc_bool ForceDelete_enabled = false;
+cc_bool Airjump_SustainY_Enabled = false;
 // cc_bool ArrayList_enabled = false;
 // cc_bool AutoJump_always = true;
 float SpinSpeed = 1;
@@ -74,6 +75,7 @@ float StepHeight = 0.0f;
 int SustainY = 0;
 float Freecam_savedX, Freecam_savedY, Freecam_savedZ;
 float Glide_Speed = 0.0f;
+float Airjump_SustainY = 0.0f;
 
 void Commands_Register(struct ChatCommand* cmd) {
 	LinkedList_Append(cmd, cmds_head, cmds_tail);
@@ -1106,19 +1108,42 @@ static struct ChatCommand GravityCommand = {
 };
 
 /*########################################################################################################################*
-*-------------------------------------------------------InfJump-----------------------------------------------------------*
+*-------------------------------------------------------Airjump-----------------------------------------------------------*
 *#########################################################################################################################*/
 
-static void InfJumpCommand_Execute(const cc_string* args, int argsCount) {
-	InfJump_enabled = !InfJump_enabled;
-    Chat_AddRaw(InfJump_enabled ? "&aInfjump enabled" : "&cInfjump disabled");
+static void AirjumpCommand_Execute(const cc_string* args, int argsCount) {
+	struct LocalPlayer* p = Entities.CurPlayer;
+	struct Entity* e = &p->Base;
+
+	if (!argsCount) {
+		if (Airjump_SustainY_Enabled) {		
+			Airjump_SustainY = e->Position.y;
+		}
+
+		Airjump_enabled = !Airjump_enabled;
+    	Chat_AddRaw(Airjump_enabled ? "&aAirjump enabled" : "&cAirjump disabled");
+	}
+
+	if (argsCount == 1) {
+		if (String_CaselessEqualsConst(args, "SustainY")) {	
+			Airjump_SustainY = e->Position.y;
+
+			Airjump_SustainY_Enabled = true;
+			Chat_AddRaw("&eAirjump set to SustainY");
+		} else if (String_CaselessEqualsConst(args, "Normal")) {
+			Airjump_SustainY_Enabled = false;
+			Chat_AddRaw("&eAirjump set to Normal");
+		} else {
+			Chat_AddRaw("&cInvalid argument. SustainY or Normal.");
+		}
+	}
 }
 
-static struct ChatCommand InfJumpCommand = {
-	"InfJump", InfJumpCommand_Execute, 0,
+static struct ChatCommand AirjumpCommand = {
+	"Airjump", AirjumpCommand_Execute, 0,
 	{
-		"&a/client InfJump",
-		"&eAllows you to infinitely jump", // Thanks zoey
+		"&a/client Airjump (SustainY | Normal)",
+		"&eAllows you to infinitely jump on air", // Thanks zoey
 	}
 };
 
@@ -2015,7 +2040,7 @@ static void OnInit(void) {
 	Commands_Register(&NametagsCommand);
 	Commands_Register(&JesusCommand);
 	Commands_Register(&GravityCommand);
-	Commands_Register(&InfJumpCommand);
+	Commands_Register(&AirjumpCommand);
 	Commands_Register(&FastClimbCommand);
 	Commands_Register(&StepCommand);
 	Commands_Register(&NoClickDelayCommand);
@@ -2074,7 +2099,6 @@ struct IGameComponent Commands_Component = {
 // Roadmap: try to get every variable into "Velocity.Variable"
 // Arraylist
 // Make step height higher
-//Noslow
-//ForceViewDist
+// ForceViewDist
 // Follow command coming!!!!
-
+// Airjump + SustainY (Incompatible with autojump & Parkour)

@@ -758,9 +758,14 @@ void PhysicsComp_UpdateVelocityState(struct PhysicsComp* comp) {
 
 	static cc_bool WOG;
 	static cc_bool CanJump;
-	if (entity->OnGround) { CanJump = true;	WOG = false; } else { WOG = true; }
+	if (entity->OnGround) { CanJump = true; WOG = false; }
+	else { WOG = true; }
 
-	if (!comp->Jumping && !AutoJump_enabled && !(Parkour_enabled && CanJump)) { comp->CanLiquidJump = false; return; }
+	if (!comp->Jumping && !AutoJump_enabled && !(Parkour_enabled && CanJump && WOG)) {
+		comp->CanLiquidJump = false;
+		return;
+	}
+
 	// if (!AutoJump_always) {
     // 	if (entity->Velocity.x != 0.0f && entity->Velocity.z != 0.0f) return;
 	// }
@@ -809,7 +814,10 @@ void PhysicsComp_UpdateVelocityState(struct PhysicsComp* comp) {
 	} else if (Entity_TouchesAnyRope(entity)) {
 		entity->Velocity.y += (hacks->Speeding) ? 0.15f : 0.10f;
 		comp->CanLiquidJump = false;
-	} else if ((entity->OnGround && (comp->Jumping || AutoJump_enabled)) || (CanJump && WOG && Parkour_enabled)) {
+	} else if ((Airjump_enabled && Airjump_SustainY_Enabled && comp->Jumping &&
+		entity->Position.y < Airjump_SustainY) ||
+		(entity->OnGround && (comp->Jumping || AutoJump_enabled)) ||
+		(Parkour_enabled && CanJump && WOG && comp->Jumping)) {
 		PhysicsComp_DoNormalJump(comp);
 		CanJump = false;
 	}
@@ -818,7 +826,8 @@ void PhysicsComp_UpdateVelocityState(struct PhysicsComp* comp) {
 void PhysicsComp_DoNormalJump(struct PhysicsComp* comp) {
 	struct Entity* entity   = comp->Entity;
 	struct HacksComp* hacks = comp->Hacks;
-	if (comp->JumpVel == 0.0f || (!InfJump_enabled && !ForceHax_enabled && hacks->MaxJumps <= 0)) return;
+	if (comp->JumpVel == 0.0f) return;
+	if (!Airjump_enabled && !ForceHax_enabled && (hacks->MaxJumps < 1 || !hacks->Enabled)) return;
 
 	entity->Velocity.y = comp->JumpVel;
 	if (hacks->Speeding) entity->Velocity.y += comp->JumpVel;

@@ -997,13 +997,13 @@ static cc_bool LocalPlayer_HandleJump(int key, struct InputDevice* device) {
 
 	if (!p->Base.OnGround && !(hacks->Flying || hacks->Noclip)) {
 		maxJumps = hacks->WOMStyleHacks ? 2 : 0;
-		if (InfJump_enabled) {
+		if (Airjump_enabled) {
 			maxJumps =  2147483647; /* infinite jumps */
 		} else {
 			maxJumps = max(maxJumps, hacks->MaxJumps - 1);
 		}
 
-		if (physics->MultiJumps < maxJumps) {
+		if ((physics->MultiJumps < maxJumps)) {
 			PhysicsComp_DoNormalJump(physics);
 			physics->MultiJumps++;
 		}

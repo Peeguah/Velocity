@@ -12,7 +12,8 @@ extern struct IGameComponent Commands_Component;
 extern cc_bool ForceHax_enabled;
 extern cc_bool ESP_enabled;
 extern cc_bool NoPush_enabled;
-extern cc_bool InfJump_enabled;
+extern cc_bool Airjump_enabled;
+extern cc_bool Airjump_SustainY_Enabled;
 extern cc_bool Nametags_enabled;
 extern cc_bool FastClimb_enabled;
 extern cc_bool NoClickDelay_enabled;
@@ -51,6 +52,7 @@ extern int SustainY;
 extern float Speed;
 extern float StepHeight;
 extern float Glide_Speed;
+extern float Airjump_SustainY;
 
 struct Spin {
 	float YawSpeed;

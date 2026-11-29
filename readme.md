@@ -60,7 +60,7 @@ Instructions:
 - Jesus
 - Gravity
 - Speed
-- Infjump
+- Airjump (SustainY | Normal)
 - Fastclimb (ropes only)
 - Step
 - Strafe
