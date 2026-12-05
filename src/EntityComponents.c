@@ -814,7 +814,7 @@ void PhysicsComp_UpdateVelocityState(struct PhysicsComp* comp) {
 	} else if (Entity_TouchesAnyRope(entity)) {
 		entity->Velocity.y += (hacks->Speeding) ? 0.15f : 0.10f;
 		comp->CanLiquidJump = false;
-	} else if ((Airjump_enabled && Airjump_SustainY_Enabled && comp->Jumping &&
+	} else if ((Airjump_enabled && Airjump_SustainY_Enabled && ( AutoJump_enabled || comp->Jumping) &&
 		entity->Position.y < Airjump_SustainY) ||
 		(entity->OnGround && (comp->Jumping || AutoJump_enabled)) ||
 		(Parkour_enabled && CanJump && WOG && comp->Jumping)) {
