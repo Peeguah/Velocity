@@ -367,6 +367,7 @@ static const uint8_t* FP_shader_sources[] = {
 #define FP_STATES_COUNT (2 * FP_BLEND)
 static SceGxmFragmentProgram* FP_list[FP_STATES_COUNT];
 static SceGxmFragmentProgram* FP_Active;
+static void* active_tex;
 
 static void FP_BuildFor(int index) {
 	SceGxmBlendInfo blend;
@@ -410,7 +411,7 @@ static void FP_UpdateUniforms(void) {
 }
 
 static void FP_SwitchActive(void) {
-	int textured = gfx_format == VERTEX_FORMAT_TEXTURED;
+	int textured = gfx_format == VERTEX_FORMAT_TEXTURED && active_tex;
 	int fogMode  = gfx_fogEnabled ? (gfx_fogMode + 1) : 0;
 
 	// TODO still not working properly?
@@ -589,7 +590,6 @@ static void AllocShaderPatcher(void) {
 /*########################################################################################################################*
 *---------------------------------------------------------General---------------------------------------------------------*
 *#########################################################################################################################*/
-static GfxResourceID white_square;
 static void SetDefaultStates(void) {
 	sceGxmSetFrontDepthFunc(gxm_context, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
 	sceGxmSetBackDepthFunc(gxm_context,  SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
@@ -641,17 +641,10 @@ cc_bool Gfx_TryRestoreContext(void) { return true; }
 
 static void Gfx_RestoreState(void) {
 	InitDefaultResources();
-	
-	// 1x1 dummy white texture
-	struct Bitmap bmp;
-	BitmapCol pixels[1] = { BITMAPCOLOR_WHITE };
-	Bitmap_Init(bmp, 1, 1, pixels);
-	white_square = Gfx_CreateTexture(&bmp, 0, false);
 }
 
 static void Gfx_FreeState(void) {
 	FreeDefaultResources(); 
-	Gfx_DeleteTexture(&white_square);
 }
 
 
@@ -839,11 +832,14 @@ void Gfx_EnableMipmaps(void) { }
 void Gfx_DisableMipmaps(void) { }
 
 void Gfx_BindTexture(GfxResourceID texId) {
-	if (!texId) texId = white_square;
- 
  	struct GPUTexture* tex = (struct GPUTexture*)texId;
- 	tex->lastFrame = frameCounter;
-	sceGxmSetFragmentTexture(gxm_context, 0, &tex->texture);
+	if (tex) {
+ 		tex->lastFrame = frameCounter;
+		sceGxmSetFragmentTexture(gxm_context, 0, &tex->texture);
+	}
+
+	active_tex = tex;
+	FP_SwitchActive();
 }
 
 
@@ -940,11 +936,13 @@ void Gfx_NextFramebuffer(void) {
 void Gfx_EndFrame(void) {
 	in_scene = false;
 	sceGxmEndScene(gxm_context, NULL, NULL);
+}
 
+void Gfx_PresentFrame(void) {
 	Gfx_NextFramebuffer();
 }
 
-void Gfx_OnWindowResize(int width, int height) { }
+void Gfx_OnWindowResize(void) { }
 
 // NOTE: beginScene resets viewport and clip region
 void Gfx_SetViewport(int x, int y, int w, int h) { 

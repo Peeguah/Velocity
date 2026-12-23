@@ -33,7 +33,7 @@ static void InitGX(void) {
 	memset(fifo_buffer, 0, FIFO_SIZE);
 
 	GX_Init(fifo_buffer, FIFO_SIZE);
-	Gfx_OnWindowResize(Game.Width, Game.Height);
+	Gfx_OnWindowResize();
 	
 	GX_SetDispCopyYScale((f32)mode->xfbHeight / (f32)mode->efbHeight);
 	GX_SetDispCopySrc(0, 0, mode->fbWidth, mode->efbHeight);
@@ -48,6 +48,10 @@ static void InitGX(void) {
 	GX_InvVtxCache();
 	
 	GX_SetNumChans(1);
+
+	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS,  GX_POS_XYZ,  GX_F32,   0);
+	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST,   GX_F32,   0);
 	
 	xfbs[0] = Window_XFB;
 	xfbs[1] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(mode));
@@ -329,14 +333,16 @@ void Gfx_EndFrame(void) {
 	curFB ^= 1; // swap "front" and "back" buffers
 	GX_CopyDisp(xfbs[curFB], GX_TRUE);
 	GX_DrawDone();
-	
+}
+
+void Gfx_PresentFrame(void) {	
 	VIDEO_SetNextFramebuffer(xfbs[curFB]);
 	VIDEO_Flush();
 	
 	if (gfx_vsync) VIDEO_WaitVSync();
 }
 
-void Gfx_OnWindowResize(int width, int height) {
+void Gfx_OnWindowResize(void) {
 	GXRModeObj* mode = cur_mode; // TODO
 
 	Gfx_SetViewport(0, 0, mode->fbWidth, mode->efbHeight);
@@ -562,10 +568,6 @@ static void SetVertexFormat(VertexFormat fmt) {
 		GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
 		GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
 
-		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS,  GX_POS_XYZ,  GX_F32,   0);
-		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST,   GX_F32,   0);
-
 		GX_SetNumTexGens(1);
 		// TODO avoid calling here. only call in Gfx_Init and Enable/Disable Texture Offset ???
 		UpdateTexCoordGen();
@@ -574,9 +576,6 @@ static void SetVertexFormat(VertexFormat fmt) {
 	} else {
 		GX_SetVtxDesc(GX_VA_POS,  GX_DIRECT);
 		GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-
-		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS,  GX_POS_XYZ,  GX_F32,   0);
-		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
 
 		GX_SetNumTexGens(0);
 		GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);

@@ -162,9 +162,8 @@ static cc_bool cullingEnabled;
 static void Gfx_RestoreState(void) {
 	InitDefaultResources();
 	
-	// dummy texture (grey works better in menus than white)
 	struct Bitmap bmp;
-	BitmapCol pixels[4] = { BitmapColor_RGB(130, 130, 130), BitmapColor_RGB(130, 130, 130), BitmapColor_RGB(130, 130, 130), BitmapColor_RGB(130, 130, 130) };
+	BitmapCol pixels[4] = { BITMAPCOLOR_WHITE, BITMAPCOLOR_WHITE, BITMAPCOLOR_WHITE, BITMAPCOLOR_WHITE };
 	Bitmap_Init(bmp, 2, 2, pixels);
 	white_square = Gfx_CreateTexture(&bmp, 0, false);
 }
@@ -1093,6 +1092,9 @@ void Gfx_EndFrame(void) {
 		Platform_LogConst("OUT OF VERTEX RAM");
 	}
 	WaitUntilFinished();
+}
+
+void Gfx_PresentFrame(void) {
 	Gfx_VSync();
 
 	// Use previous finished frame as display framebuffer
@@ -1113,7 +1115,7 @@ void Gfx_SetVSync(cc_bool vsync) {
 	gfx_vsync = vsync;
 }
 
-void Gfx_OnWindowResize(int width, int height) {
+void Gfx_OnWindowResize(void) {
 	// TODO
 }
 

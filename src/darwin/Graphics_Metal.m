@@ -686,15 +686,17 @@ void Gfx_EndFrame(void) {
     [ren_enc endEncoding];
     ren_enc = nil;
     
+    // endEncoding resets buffer bindings
+    dirty_bits |= DIRTY_MVP | DIRTY_FOGCOLOR | DIRTY_FOGVALUE;
+}
+ 
+void Gfx_PresentFrame(void) {
     [cmd_buf presentDrawable:drawable];
     [cmd_buf commit];
     
     [cmd_buf autorelease];
     cmd_buf = nil;
     // TODO: implement
-    
-    // endEncoding resets buffer bindings
-    dirty_bits |= DIRTY_MVP | DIRTY_FOGCOLOR | DIRTY_FOGVALUE;
 }
 
 void Gfx_SetVSync(cc_bool vsync) {
@@ -704,7 +706,7 @@ void Gfx_SetVSync(cc_bool vsync) {
 #endif
 }
 
-void Gfx_OnWindowResize(int width, int height) {
+void Gfx_OnWindowResize(void) {
     if (gfx_depthTex) { [gfx_depthTex autorelease]; }
     
     // TODO: depth32Float ?
@@ -718,8 +720,8 @@ void Gfx_OnWindowResize(int width, int height) {
     if (gfx_depthTex == nil) Process_Abort("no depth texture");
 
     // TODO: needed?
-    Gfx_SetViewport(0, 0, width, height);
-    Gfx_SetScissor (0, 0, width, height);
+    Gfx_SetViewport(0, 0, Gfx.TargetWidth, Gfx.TargetHeight);
+    Gfx_SetScissor (0, 0, Gfx.TargetWidth, Gfx.TargetHeight);
 }
 
 void Gfx_SetViewport(int x, int y, int w, int h) {

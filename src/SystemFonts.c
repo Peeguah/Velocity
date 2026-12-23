@@ -603,7 +603,7 @@ static void SysFonts_Add(const cc_string* path, FT_Face face, int index, char ty
 	if (!face->family_name || !(face->face_flags & FT_FACE_FLAG_SCALABLE)) return;
 	/* don't want 'Arial Regular' or 'Arial Bold' */
 	if (face->style_name) {
-		style = String_FromReadonly(face->style_name);
+		style = String_FromCStr(face->style_name);
 		if (String_CaselessEqualsConst(&style, defStyle)) style.length = 0;
 	}
 	if (SysFonts_SkipFont(face)) type = 'X';
@@ -995,7 +995,7 @@ void SysFonts_GetNames(struct StringsBuffer* buffer) {
 	int i;
 
 	for (i = 0; i < Array_Elems(font_names); i++) {
-		cc_string str = String_FromReadonly(font_names[i]);
+		cc_string str = String_FromCStr(font_names[i]);
 		StringsBuffer_Add(buffer, &str);
 	}
 }
@@ -1025,9 +1025,9 @@ cc_result SysFonts_Register(const cc_string* path, SysFont_RegisterCallback call
 	return ERR_NOT_SUPPORTED;
 }
 
-extern void   interop_SetFont(const char* font, int size, int flags);
-extern double interop_TextWidth(const char* text, const int len);
-extern double interop_TextDraw(const char* text, const int len, struct Bitmap* bmp, int x, int y, cc_bool shadow, const char* hex);
+extern void   CC_sysfonts_set(const char* font, int size, int flags);
+extern double CC_sysfonts_measure(const char* text, const int len);
+extern double CC_sysfonts_draw(const char* text, const int len, struct Bitmap* bmp, int x, int y, cc_bool shadow, const char* hex);
 
 int SysFont_TextWidth(struct DrawTextArgs* args) {
 	struct FontDesc* font = args->font;
@@ -1035,12 +1035,12 @@ int SysFont_TextWidth(struct DrawTextArgs* args) {
 	double width   = 0;
 	char colorCode;
 
-	interop_SetFont(font->handle, font->size, font->flags);
+	CC_sysfonts_set(font->handle, font->size, font->flags);
 	while (Drawer2D_UNSAFE_NextPart(&left, &part, &colorCode))
 	{
 		char buffer[NATIVE_STR_LEN];
 		int len = String_EncodeUtf8(buffer, &part);
-		width += interop_TextWidth(buffer, len);
+		width += CC_sysfonts_measure(buffer, len);
 	}
 	return Math_Ceil(width);
 }
@@ -1056,7 +1056,7 @@ void SysFont_DrawText(struct DrawTextArgs* args, struct Bitmap* bmp, int x, int 
 
 	/* adjust y position to more closely match FreeType drawn text */
 	y += (args->font->height - args->font->size) / 2;
-	interop_SetFont(font->handle, font->size, font->flags);
+	CC_sysfonts_set(font->handle, font->size, font->flags);
 
 	while (Drawer2D_UNSAFE_NextPart(&left, &part, &colorCode))
 	{
@@ -1073,7 +1073,7 @@ void SysFont_DrawText(struct DrawTextArgs* args, struct Bitmap* bmp, int x, int 
 		String_AppendHex(&hex, BitmapCol_B(color));
 
 		/* TODO pass as double directly instead of (int) ?*/
-		xOffset += interop_TextDraw(buffer, len, bmp, x + (int)xOffset, y, shadow, hexBuffer);
+		xOffset += CC_sysfonts_draw(buffer, len, bmp, x + (int)xOffset, y, shadow, hexBuffer);
 	}
 }
 #elif defined CC_BUILD_IOS

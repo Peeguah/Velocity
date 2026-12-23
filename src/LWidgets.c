@@ -1,5 +1,5 @@
 #include "LWidgets.h"
-#ifndef CC_DISABLE_LAUNCHER
+#ifndef CC_BUILD_NOLAUNCHER
 #include "String_.h"
 #include "Gui.h"
 #include "Drawer2D.h"
@@ -152,7 +152,7 @@ void LButton_Add(void* screen, struct LButton* w, int width, int height, const c
 }
 
 void LButton_SetConst(struct LButton* w, const char* text) {
-	w->text = String_FromReadonly(text);
+	w->text = String_FromCStr(text);
 	LBackend_ButtonUpdate(w);
 }
 
@@ -179,7 +179,7 @@ void LCheckbox_Add(void* screen, struct LCheckbox* w, const char* text,
 	w->autoSelectable = true;
 	w->ValueChanged   = onChanged;
 
-	w->text = String_FromReadonly(text);
+	w->text = String_FromCStr(text);
 	LBackend_CheckboxInit(w);
 	LScreen_AddWidget(screen, w);
 }
@@ -426,7 +426,7 @@ void LLabel_SetText(struct LLabel* w, const cc_string* text) {
 }
 
 void LLabel_SetConst(struct LLabel* w, const char* text) {
-	cc_string str = String_FromReadonly(text);
+	cc_string str = String_FromCStr(text);
 	LLabel_SetText(w, &str);
 }
 

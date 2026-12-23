@@ -82,6 +82,7 @@ static const char* GetCCErrorDesc(cc_result res) {
 	case PNG_ERR_TOO_SMALL:        return "Image <= 0 pixels in size";
 	case PNG_ERR_MULTI_HDRS:       return "Image has more than one header";
 
+	case NBT_ERR_MAX_DEPTH: return "NBT tag depth exceeded";
 	case NBT_ERR_UNKNOWN:   return "Unknown NBT tag type";
 	case CW_ERR_ROOT_TAG:   return "Invalid root NBT tag";
 	case CW_ERR_STRING_LEN: return "NBT string too long";
@@ -187,34 +188,6 @@ void Logger_IOWarn2(cc_result res, const char* action, const struct cc_filepath_
 /*########################################################################################################################*
 *-----------------------------------------------------CPU registers-------------------------------------------------------*
 *#########################################################################################################################*/
-#if defined CC_BUILD_WIN
-	/* Done in Platform_Windows */
-#elif defined CC_BUILD_DARWIN
-	#include "posix/Plat_Darwin.inc"
-#elif defined CC_BUILD_ANDROID
-	#include "posix/Plat_Android.inc"
-#elif defined CC_BUILD_LINUX
-	#include "posix/Plat_Linux.inc"
-#elif defined CC_BUILD_SOLARIS
-	#include "posix/Plat_Solaris.inc"
-#elif defined CC_BUILD_NETBSD
-	#include "posix/Plat_NetBSD.inc"
-#elif defined CC_BUILD_FREEBSD
-	#include "posix/Plat_FreeBSD.inc"
-#elif defined CC_BUILD_OPENBSD
-	#include "posix/Plat_OpenBSD.inc"
-#elif defined CC_BUILD_HAIKU
-	#include "posix/Plat_Haiku.inc"
-#elif defined CC_BUILD_SERENITY
-	#include "posix/Plat_SerenityOS.inc"
-#elif defined CC_BUILD_IRIX
-	#include "posix/Plat_IRIX.inc"
-#elif defined CC_BUILD_POSIX
-void CrashHandler_DumpRegisters(void* ctx, cc_string* str) {
-	/* Register dumping not implemented */
-}
-#endif
-
 static void DumpRegisters(void* ctx) {
 	cc_string str; char strBuffer[768];
 	String_InitArray(str, strBuffer);
@@ -236,7 +209,7 @@ static void PrintFrame(cc_string* str, cc_uintptr addr,
 	int offset;
 	if (!modName) modName = "???";
 
-	module = String_FromReadonly(modName);
+	module = String_FromCStr(modName);
 	Utils_UNSAFE_GetFilename(&module);
 	String_Format2(str, "%x - %s", &modAddr, &module);
 	
@@ -324,6 +297,11 @@ static void DumpFrame(cc_string* trace, void* addr) {
 /* TODO: actually implement this */
 static void DumpFrame(cc_string* trace, void* addr) {}
 #elif defined CC_BUILD_POSIX && !defined CC_BUILD_OS2
+
+#if defined CC_BUILD_ANDROID || defined CC_BUILD_LINUX
+/* Need to define this for dladdr */
+#define _GNU_SOURCE
+#endif
 /* need to define __USE_GNU for dladdr */
 #ifndef __USE_GNU
 #define __USE_GNU
@@ -655,7 +633,7 @@ static void DumpMisc(void) {
 		path = _dyld_get_image_name(i);
 		if (!path) continue;
 
-		str = String_FromReadonly(path);
+		str = String_FromCStr(path);
 		Logger_Log(&str);
 		Logger_Log(&newLine);
 	}
@@ -757,7 +735,7 @@ void Logger_DoAbort(cc_result result, const char* raw_msg, void* ctx) {
 #endif
 	String_InitArray_NT(msg, msgBuffer);
 
-	String_AppendConst(&msg, "ClassiCube crashed." _NL);
+	String_AppendConst(&msg, GAME_APP_NAME " crashed." _NL);
 	if (raw_msg) String_Format1(&msg, "Reason: %c" _NL, raw_msg);
 	#ifdef CC_COMMIT_SHA
 	String_AppendConst(&msg, "Commit SHA: " CC_COMMIT_SHA GFX_BACKEND _NL);
@@ -795,9 +773,9 @@ void Logger_DoAbort(cc_result result, const char* raw_msg, void* ctx) {
 }
 
 void Logger_FailToStart(const char* raw_msg) {
-	cc_string msg = String_FromReadonly(raw_msg);
+	cc_string msg = String_FromCStr(raw_msg);
 
-	Window_ShowDialog("Failed to start ClassiCube", raw_msg);
+	Window_ShowDialog("Failed to start " GAME_APP_NAME, raw_msg);
 	LogCrashHeader();
 	Logger_Log(&msg);
 	Process_Exit(1);

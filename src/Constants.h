@@ -1,20 +1,18 @@
 #ifndef CC_CONSTANTS_H
 #define CC_CONSTANTS_H
-/* 
+/*
 Defines useful constants
 Copyright 2014-2025 ClassiCube | Licensed under BSD-3
 */
 
 #define GAME_MAX_CMDARGS 5
-#define GAME_APP_VER "1.4.0"
+#define GAME_APP_NAME "ClassiCube"
+#define GAME_APP_VER  "1.4.0"
 
-
-#define GAME_APP_NAME  "ClassiCube 1.4.0"
 #if defined CC_BUILD_WEB
 #define GAME_APP_TITLE "ClassiCube"
 #else
-#define GAME_APP_NAME  "ClassiCube 1.4.0"
-#define GAME_APP_TITLE "ClassiCube 1.4.0"
+#define GAME_APP_TITLE GAME_APP_NAME " " GAME_APP_VER
 #endif
 
 //TODO maybe find something that works for version number? not really needed
@@ -63,7 +61,7 @@ Copyright 2014-2025 ClassiCube | Licensed under BSD-3
 #define FACE_BIT_XMAX (1 << FACE_XMAX)
 #define FACE_BIT_ZMIN (1 << FACE_ZMIN)
 #define FACE_BIT_ZMAX (1 << FACE_ZMAX)
-#define FACE_BIT_YMIN (1 << FACE_YMIN) 
+#define FACE_BIT_YMIN (1 << FACE_YMIN)
 #define FACE_BIT_YMAX (1 << FACE_YMAX)
 #define FACE_BITS_ALL 0x3F
 

@@ -547,7 +547,10 @@ static void CreateDRCTest(void) {
 	Gfx_UnlockVb(drc_vb);
 }
 
-void Gfx_EndFrame(void) {
+void Gfx_EndFrame(void) { }
+
+// TODO properly implement endframe?
+void Gfx_PresentFrame(void) {
 	GX2ColorBuffer* buf = WHBGfxGetTVColourBuffer();
 	GX2CopyColorBufferToScanBuffer(buf, GX2_SCAN_TARGET_TV);
 
@@ -565,7 +568,7 @@ void Gfx_GetApiInfo(cc_string* info) {
 	PrintMaxTextureInfo(info);
 }
 
-void Gfx_OnWindowResize(int width, int height) {
+void Gfx_OnWindowResize(void) {
 
 }
 

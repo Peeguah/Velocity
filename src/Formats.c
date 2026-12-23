@@ -22,17 +22,18 @@
 static struct LocationUpdate* spawn_point;
 static struct MapImporter* imp_head;
 static struct MapImporter* imp_tail;
+static int import_vol;
 
 
 /*########################################################################################################################*
 *--------------------------------------------------------General----------------------------------------------------------*
 *#########################################################################################################################*/
 static cc_result Map_ReadBlocks(struct Stream* stream) {
-	World.Volume = World.Width * World.Length * World.Height;
-	World.Blocks = (BlockRaw*)Mem_TryAlloc(World.Volume, 1);
+	int volume   = World_CalcVolume();
+	World.Blocks = (BlockRaw*)Mem_TryAlloc(volume, 1);
 
 	if (!World.Blocks) return ERR_OUT_OF_MEMORY;
-	return Stream_Read(stream, World.Blocks, World.Volume);
+	return Stream_Read(stream, World.Blocks, volume);
 }
 
 static cc_result Map_SkipGZipHeader(struct Stream* stream) {
@@ -56,7 +57,7 @@ struct MapImporter* MapImporter_Find(const cc_string* path) {
 
 	for (imp = imp_head; imp; imp = imp->next)
 	{
-		ext = String_FromReadonly(imp->fileExt);
+		ext = String_FromCStr(imp->fileExt);
 		if (String_CaselessEnds(path, &ext)) return imp;
 	}
 	return NULL;
@@ -69,9 +70,11 @@ cc_result Map_LoadFrom(const cc_string* path) {
 	struct Stream stream;
 	cc_filepath raw_path;
 	cc_result res;
+	int volume;
 
 	Game_Reset();
 	spawn_point = &update;
+	import_vol  = -1;
 
 	Platform_EncodePath(&raw_path, path);
 	res = Stream_OpenPath(&stream, &raw_path);
@@ -81,6 +84,9 @@ cc_result Map_LoadFrom(const cc_string* path) {
 	if (!imp) {
 		res = ERR_NOT_SUPPORTED;
 	} else if ((res = imp->import(&stream))) {
+		World_Reset();
+	} else if (import_vol != -1 && import_vol != (volume = World_CalcVolume())) {
+		Chat_Add2("&cBlocks array size (%i) does not match volume of map (%i)", &import_vol, &volume);
 		World_Reset();
 	}
 
@@ -186,7 +192,7 @@ static cc_result Lvl_Load(struct Stream* stream) {
 	cc_uint8* blocks;
 	cc_uint8 section;
 	cc_result res;
-	int i;
+	int i, volume;
 
 	struct Stream compStream;
 	struct InflateState state;
@@ -210,14 +216,18 @@ static cc_result Lvl_Load(struct Stream* stream) {
 
 	if ((res = Map_ReadBlocks(&compStream))) return res;
 	blocks = World.Blocks;
+	volume = World_CalcVolume();
+
 	/* Bulk convert 4 blocks at once */
-	for (i = 0; i < (World.Volume & ~3); i += 4) {
+	for (i = 0; i < (volume & ~3); i += 4) 
+	{
 		*blocks = Lvl_table[*blocks]; blocks++;
 		*blocks = Lvl_table[*blocks]; blocks++;
 		*blocks = Lvl_table[*blocks]; blocks++;
 		*blocks = Lvl_table[*blocks]; blocks++;
 	}
-	for (; i < World.Volume; i++) {
+	for (; i < volume; i++) 
+	{
 		*blocks = Lvl_table[*blocks]; blocks++;
 	}
 
@@ -329,6 +339,7 @@ struct NbtTag;
 struct NbtTag {
 	struct NbtTag* parent;
 	cc_uint8  type;
+	cc_uint16 depth;
 	cc_string name;
 	cc_uint32 dataSize; /* size of data for arrays */
 
@@ -417,8 +428,9 @@ static cc_result Nbt_ReadString(struct Stream* stream, cc_string* str) {
 }
 
 typedef void (*Nbt_Callback)(struct NbtTag* tag);
-static cc_result Nbt_ReadTag(cc_uint8 typeId, cc_bool readTagName, struct Stream* stream, 
-							struct NbtTag* parent, Nbt_Callback callback, int listIndex) {
+static cc_result Nbt_ReadTag(cc_uint8 typeId, struct Stream* stream, int depth,
+							struct NbtTag* parent, Nbt_Callback callback,
+							cc_bool readTagName, int listIndex) {
 	struct NbtTag tag;
 	cc_uint8 childType;
 	cc_uint8 tmp[5];	
@@ -426,8 +438,11 @@ static cc_result Nbt_ReadTag(cc_uint8 typeId, cc_bool readTagName, struct Stream
 	cc_uint32 i, count;
 	
 	if (typeId == NBT_END) return 0;
+	if (depth > 32) return NBT_ERR_MAX_DEPTH;
+
 	tag.type      = typeId; 
 	tag.parent    = parent;
+	tag.depth     = depth;
 	tag.dataSize  = 0;
 	tag.listIndex = listIndex;
 	String_InitArray(tag.name, tag._nameBuffer);
@@ -477,18 +492,22 @@ static cc_result Nbt_ReadTag(cc_uint8 typeId, cc_bool readTagName, struct Stream
 		childType = tmp[0];
 		count = Mem_ReadU32_BE(&tmp[1]);
 
-		for (i = 0; i < count; i++) {
-			res = Nbt_ReadTag(childType, false, stream, &tag, callback, i);
+		for (i = 0; i < count; i++) 
+		{
+			res = Nbt_ReadTag(childType, stream, depth + 1, 
+								&tag, callback, false, i);
 			if (res) break;
 		}
 		break;
 
 	case NBT_DICT:
-		for (;;) {
+		for (;;) 
+		{
 			if ((res = stream->ReadU8(stream, &childType))) break;
 			if (childType == NBT_END) break;
 
-			res = Nbt_ReadTag(childType, true, stream, &tag, callback, 0);
+			res = Nbt_ReadTag(childType, stream, depth + 1, 
+								&tag, callback, true, 0);
 			if (res) break;
 		}
 		break;
@@ -529,7 +548,7 @@ static cc_result Nbt_Read(struct Stream* stream, Nbt_Callback callback) {
 	if ((res = compStream.ReadU8(&compStream, &tag))) return res;
 
 	if (tag != NBT_DICT) return CW_ERR_ROOT_TAG;
-	return Nbt_ReadTag(NBT_DICT, true, &compStream, NULL, callback, 0);
+	return Nbt_ReadTag(NBT_DICT, &compStream, 0, NULL, callback, true, 0);
 }
 
 
@@ -670,7 +689,7 @@ static void Cw_Callback_1(struct NbtTag* tag) {
 	}
 
 	if (IsTag(tag, "BlockArray")) {
-		World.Volume = tag->dataSize;
+		import_vol   = tag->dataSize;
 		World.Blocks = Nbt_TakeArray(tag, ".cw map blocks");
 	}
 #ifdef EXTENDED_BLOCKS
@@ -860,11 +879,7 @@ static void Cw_Callback_5(struct NbtTag* tag) {
 }
 
 static void Cw_Callback(struct NbtTag* tag) {
-	struct NbtTag* tmp = tag->parent;
-	int depth = 0;
-	while (tmp) { depth++; tmp = tmp->parent; }
-
-	switch (depth) {
+	switch (tag->depth) {
 	case 1: Cw_Callback_1(tag); return;
 	case 2: Cw_Callback_2(tag); return;
 	case 4: Cw_Callback_4(tag); return;
@@ -1258,7 +1273,6 @@ static cc_result Dat_LoadFormat0(struct Stream* stream) {
 	World.Length = 256;
 
 	#define PC_VOLUME (256 * 64 * 256)
-	World.Volume = PC_VOLUME;
 	World.Blocks = (BlockRaw*)Mem_TryAlloc(PC_VOLUME, 1);
 	if (!World.Blocks) return ERR_OUT_OF_MEMORY;
 
@@ -1323,7 +1337,7 @@ static cc_result Dat_LoadFormat2(struct Stream* stream) {
 		} else if (String_CaselessEqualsConst(&fieldName, "blocks")) {
 			if (field->Type != JFIELD_ARRAY) Process_Abort("Blocks field must be Array");
 			World.Blocks = field->Value.Array.Ptr;
-			World.Volume = field->Value.Array.Size;
+			import_vol   = field->Value.Array.Size;
 		} else if (String_CaselessEqualsConst(&fieldName, "xSpawn")) {
 			spawn_point->pos.x = (float)Java_I32(field);
 			spawn_point->flags = LU_HAS_POS;
@@ -1401,7 +1415,7 @@ static void MCLevel_ParseMap(struct NbtTag* tag) {
 	if (IsTag(tag, "length")) { World.Length = NbtTag_U16(tag); return; }
 
 	if (IsTag(tag, "blocks")) {
-		World.Volume = tag->dataSize;
+		import_vol   = tag->dataSize;
 		World.Blocks = Nbt_TakeArray(tag, ".mclevel map blocks");
 	}
 }
@@ -1459,11 +1473,7 @@ static void MCLevel_Callback_3(struct NbtTag* tag) {
 }
 
 static void MCLevel_Callback(struct NbtTag* tag) {
-	struct NbtTag* tmp = tag->parent;
-	int depth = 0;
-	while (tmp) { depth++; tmp = tmp->parent; }
-
-	switch (depth) {
+	switch (tag->depth) {
 	case 2: MCLevel_Callback_2(tag); return;
 	case 3: MCLevel_Callback_3(tag); return;
 	}
@@ -1575,7 +1585,8 @@ cc_result Cw_Save(struct Stream* stream) {
 	cc_uint8 buffer[2048];
 	cc_uint8* cur;
 	cc_result res;
-	int b;
+	int b, volume;
+	volume = World_CalcVolume();
 
 	cur = buffer;
 	cur = Nbt_WriteDict(cur,   "ClassicWorld");
@@ -1600,18 +1611,18 @@ cc_result Cw_Save(struct Stream* stream) {
 		cur  = Nbt_WriteUInt8(cur,  "H", Math_Deg2Packed(p->SpawnYaw));
 		cur  = Nbt_WriteUInt8(cur,  "P", Math_Deg2Packed(p->SpawnPitch));
 	} *cur++ = NBT_END;
-	cur = Nbt_WriteArray(cur, "BlockArray", World.Volume);
+	cur = Nbt_WriteArray(cur, "BlockArray", volume);
 
 	if ((res = Stream_Write(stream, buffer, (int)(cur - buffer)))) return res;
-	if ((res = Stream_Write(stream, World.Blocks, World.Volume)))  return res;
+	if ((res = Stream_Write(stream, World.Blocks, volume)))  return res;
 
 #ifdef EXTENDED_BLOCKS
 	if (World.Blocks != World.Blocks2) {
 		cur = buffer;
-		cur = Nbt_WriteArray(cur, "BlockArray2", World.Volume);
+		cur = Nbt_WriteArray(cur, "BlockArray2", volume);
 
 		if ((res = Stream_Write(stream, buffer, (int)(cur - buffer)))) return res;
-		if ((res = Stream_Write(stream, World.Blocks2, World.Volume))) return res;
+		if ((res = Stream_Write(stream, World.Blocks2, volume)))       return res;
 	}
 #endif
 
@@ -1701,26 +1712,28 @@ NBT_END,
 cc_result Schematic_Save(struct Stream* stream) {
 	cc_uint8 tmp[256], chunk[8192] = { 0 };
 	cc_result res;
-	int i;
+	int i, volume;
+	volume = World_CalcVolume();
 
 	Mem_Copy(tmp, sc_begin, sizeof(sc_begin));
 	{
 		Mem_WriteU16_BE(&tmp[41], World.Width);
 		Mem_WriteU16_BE(&tmp[52], World.Height);
 		Mem_WriteU16_BE(&tmp[63], World.Length);
-		Mem_WriteU32_BE(&tmp[74], World.Volume);
+		Mem_WriteU32_BE(&tmp[74], volume);
 	}
 	if ((res = Stream_Write(stream, tmp, sizeof(sc_begin)))) return res;
-	if ((res = Stream_Write(stream, World.Blocks, World.Volume))) return res;
+	if ((res = Stream_Write(stream, World.Blocks, volume)))  return res;
 
 	Mem_Copy(tmp, sc_data, sizeof(sc_data));
 	{
-		Mem_WriteU32_BE(&tmp[7], World.Volume);
+		Mem_WriteU32_BE(&tmp[7], volume);
 	}
 	if ((res = Stream_Write(stream, tmp, sizeof(sc_data)))) return res;
 
-	for (i = 0; i < World.Volume; i += sizeof(chunk)) {
-		int count = World.Volume - i; count = min(count, sizeof(chunk));
+	for (i = 0; i < volume; i += sizeof(chunk)) 
+	{
+		int count = volume - i; count = min(count, sizeof(chunk));
 		if ((res = Stream_Write(stream, chunk, count))) return res;
 	}
 	return Stream_Write(stream, sc_end, sizeof(sc_end));
@@ -1798,11 +1811,12 @@ static const cc_uint8 cpe_fallback[] = {
 #define DAT_BUFFER_SIZE (32 * 1024)
 static cc_result WriteLevelBlocks(struct Stream* stream) {
 	cc_uint8 buffer[DAT_BUFFER_SIZE];
-	int i, bIndex = 0;
+	int i, bIndex = 0, volume;
 	cc_result res;
 	BlockID b;
+	volume = World_CalcVolume();
 
-	for (i = 0; i < World.Volume; i++)
+	for (i = 0; i < volume; i++)
 	{
 		b = World_GetRawBlock(i);
 		/* TODO: Better fallback decision (e.g. air if custom block is 'gas' type) */
@@ -1831,6 +1845,7 @@ cc_result Dat_Save(struct Stream* stream) {
 	cc_uint8 tmp[4];
 	cc_result res;
 	int i, value;
+	int volume = World_CalcVolume();
 
 	if ((res = Stream_Write(stream, header, sizeof(header)))) return res;
 	if ((res = WriteClassDesc(stream, TC_OBJECT, "com.mojang.minecraft.level.Level", 
@@ -1847,7 +1862,7 @@ cc_result Dat_Save(struct Stream* stream) {
 			if ((res = Stream_Write(stream, tmp, 4))) return res;
 		} else {
 			if ((res = WriteClassDesc(stream, TC_ARRAY, "[B", 0, NULL)))  return res;
-			Mem_WriteU32_BE(tmp, World.Volume);
+			Mem_WriteU32_BE(tmp, volume);
 			if ((res = Stream_Write(stream, tmp, 4))) return res;
 			if ((res = WriteLevelBlocks(stream)))     return res;
 		}

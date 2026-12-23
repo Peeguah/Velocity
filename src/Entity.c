@@ -130,7 +130,7 @@ void Entity_SetModel(struct Entity* e, const cc_string* model) {
 
 	/* 'giant' model kept for backwards compatibility */
 	if (String_CaselessEqualsConst(&name, "giant")) {
-		name = String_FromReadonly("humanoid");
+		name = String_FromCStr("humanoid");
 		Vec3_Set(e->ModelScale, 2,2,2);
 	}
 
@@ -287,7 +287,7 @@ static void Entity_SetSkinAll(struct Entity* source, cc_bool reset) {
    so skins edited with Microsoft Paint or similiar don't have a solid hat */
 static void Entity_ClearHat(struct Bitmap* bmp, cc_uint8 skinType) {
 	int sizeX  = (bmp->width / 64) * 32;
-	int yScale = skinType == SKIN_64x32 ? 32 : 64;
+	int yScale = skinType == 0 /* SKIN_64x32 */ ? 32 : 64;
 	int sizeY  = (bmp->height / yScale) * 16;
 	int x, y;
 
@@ -864,7 +864,6 @@ static void LocalPlayers_OnNewMap(void) {
 static cc_bool LocalPlayer_IsSolidCollide(BlockID b) { return Blocks.Collide[b] == COLLIDE_SOLID; }
 
 static void LocalPlayer_DoRespawn(struct LocalPlayer* p) {
-	struct EntityLocation* prev;
 	struct LocationUpdate update;
 	struct AABB bb;
 	Vec3 spawn = p->Spawn;
@@ -893,8 +892,6 @@ static void LocalPlayer_DoRespawn(struct LocalPlayer* p) {
 		}
 	}
 
-	prev = &p->Base.prev;
-	CPE_SendNotifyPositionAction(3, prev->pos.x, prev->pos.y, prev->pos.z);
 
 	/* Adjust the position to be slightly above the ground, so that */
 	/*  it's obvious to the player that they are being respawned */
@@ -913,6 +910,8 @@ static void LocalPlayer_DoRespawn(struct LocalPlayer* p) {
 	p->Base.OnGround = Entity_TouchesAny(&bb, LocalPlayer_IsSolidCollide);
 }
 
+
+
 static cc_bool LocalPlayer_HandleRespawn(int key, struct InputDevice* device) {
 	struct LocalPlayer* p = &LocalPlayer_Instances[device->mappedIndex];
 	if (Gui.InputGrab) return false;
@@ -925,6 +924,9 @@ static cc_bool LocalPlayer_HandleRespawn(int key, struct InputDevice* device) {
 		if (hackPermMsgs) Chat_AddRaw("&cRespawning is currently disabled");
 	}
 	return false;
+}
+static cc_bool LocalPlayer_HandleRespawnKeybind(int key, struct InputDevice* device) {
+	return LocalPlayer_HandleRespawn(key, device);
 }
 
 static cc_bool LocalPlayer_HandleSetSpawn(int key, struct InputDevice* device) {
@@ -949,8 +951,6 @@ static cc_bool LocalPlayer_HandleSetSpawn(int key, struct InputDevice* device) {
 
 		p->SpawnYaw   = p->Base.Yaw;
 		if (!Game_ClassicMode) p->SpawnPitch = p->Base.Pitch;
-
-		CPE_SendNotifyPositionAction(4, p->Spawn.x, p->Spawn.y, p->Spawn.z);
 
 	return LocalPlayer_HandleRespawn(key, device);
 }
@@ -1074,7 +1074,7 @@ static void LocalPlayer_ReleaseNoclip(int key, struct InputDevice* device) {
 }
 
 static void LocalPlayer_HookBinds(void) {
-	Bind_OnTriggered[BIND_RESPAWN]   = LocalPlayer_HandleRespawn;
+	Bind_OnTriggered[BIND_RESPAWN]   = LocalPlayer_HandleRespawnKeybind;
 	Bind_OnTriggered[BIND_SET_SPAWN] = LocalPlayer_HandleSetSpawn;
 	Bind_OnTriggered[BIND_FLY]       = LocalPlayer_HandleFly;
 	Bind_OnTriggered[BIND_NOCLIP]    = LocalPlayer_HandleNoclip;
@@ -1113,7 +1113,7 @@ void LocalPlayers_MoveToSpawn(struct LocationUpdate* update) {
 		update->flags |= LU_HAS_POS;
 		update->pos   = LocalPlayer_CalcDefaultSpawn(Entities.CurPlayer);
 	}
-	
+
 	for (i = 0; i < Game_NumStates; i++)
 	{
 		p = &LocalPlayer_Instances[i];
@@ -1123,8 +1123,8 @@ void LocalPlayers_MoveToSpawn(struct LocationUpdate* update) {
 			RNGState rng;
 			Random_Seed(&rng, i + (int)Stopwatch_Measure());
 
-			update->pos = Respawn_FindSpawnPosition(Random_Next(&rng, World.Width), 
-													Random_Next(&rng, World.Length), 
+			update->pos = Respawn_FindSpawnPosition(Random_Next(&rng, World.Width),
+													Random_Next(&rng, World.Length),
 													p->Base.Size);
 		}
 

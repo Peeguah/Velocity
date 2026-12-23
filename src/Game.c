@@ -305,14 +305,17 @@ cc_bool Game_ValidateBitmapPow2(const cc_string* file, struct Bitmap* bmp) {
 	return true;
 }
 
-void Game_UpdateDimensions(void) {
+static void Game_UpdateDimensions(void) {
 	Game.Width  = max(Window_Main.Width,  1);
 	Game.Height = max(Window_Main.Height, 1);
+
+	Gfx.TargetWidth  = Game.Width;
+	Gfx.TargetHeight = Game.Height;
 }
 
 static void Game_OnResize(void* obj) {
 	Game_UpdateDimensions();
-	Gfx_OnWindowResize(Game.Width, Game.Height);
+	Gfx_OnWindowResize();
 	Camera_UpdateProjection();
 }
 
@@ -449,7 +452,8 @@ static void Game_Load(void) {
 	TexturePack_ExtractCurrent(true);
 	if (TexturePack_DefaultMissing) {
 		Window_ShowDialog("Missing file",
-			"Both default.zip and classicube.zip are missing,\n try downloading resources first.\n\nClassiCube will still run, but without any textures.");
+			"Both default.zip and classicube.zip are missing,\n try downloading resources first.\n\n"
+			GAME_APP_NAME " will still run, but without any textures.");
 	}
 	Gfx_WarnIfNecessary();
 
@@ -827,6 +831,7 @@ void Game_RenderFrame(void) {
 
 	if (Game_ScreenshotRequested) Game_TakeScreenshot();
 	Gfx_EndFrame();
+	Gfx_PresentFrame();
 	if (gfx_minFrameMs != 0.0f) LimitFPS();
 }
 

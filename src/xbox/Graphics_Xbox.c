@@ -373,7 +373,10 @@ void Gfx_BeginFrame(void) {
 }
 
 void Gfx_EndFrame(void) {
-	while (pb_busy())     { } // Wait for frame completion
+	while (pb_busy()) { } // Wait for prior commands completion
+}
+
+void Gfx_PresentFrame(void) {
 	while (pb_finished()) { } // Swap when possible
 }
 
@@ -574,9 +577,9 @@ void Gfx_CalcPerspectiveMatrix(struct Matrix* matrix, float fov, float aspect, f
 	matrix->row4.w =  0.0f;*/
 }
 
-void Gfx_OnWindowResize(int width, int height) {
-	Gfx_SetScissor( 0, 0, width, height);
-	Gfx_SetViewport(0, 0, width, height);
+void Gfx_OnWindowResize(void) {
+	Gfx_SetScissor( 0, 0, Gfx.TargetWidth, Gfx.TargetHeight);
+	Gfx_SetViewport(0, 0, Gfx.TargetWidth, Gfx.TargetHeight);
 }
 
 //static struct Vec4 vp_scale  = { 320, -240, 8388608, 1 };

@@ -81,8 +81,8 @@ void Gfx_SetVSync(cc_bool vsync) {
 	gfx_vsync = vsync; // TODO update vsync
 }
 
-void Gfx_OnWindowResize(int width, int height) {
-	Gfx_SetViewport(0, 0, width, height);
+void Gfx_OnWindowResize(void) {
+	Gfx_SetViewport(0, 0, Gfx.TargetWidth, Gfx.TargetHeight);
 }
 
 void Gfx_SetViewport(int x, int y, int w, int h) {
@@ -120,7 +120,9 @@ void Gfx_ClearColor(PackedCol color) {
 	//memcpy(&gfx_clearColor, &color, sizeof(color_t)); // TODO maybe use proper conversion from graphics.h ??
 }
 
-void Gfx_EndFrame(void) {
+void Gfx_EndFrame(void) { }
+
+void Gfx_PresentFrame(void) {
     rdpq_detach_show();
 
 	//rspq_profile_dump();
@@ -597,8 +599,7 @@ static void SetVertexFormat(VertexFormat fmt) {
 		rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
 	}
 
-	gpu_texturing = fmt == VERTEX_FORMAT_TEXTURED;
-	gpu_attr_tex = gpu_texturing;
+	gpu_attr_tex = fmt == VERTEX_FORMAT_TEXTURED;
 	gpuUpdateFormat();
 }
 

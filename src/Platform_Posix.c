@@ -233,78 +233,6 @@ cc_uint64 Stopwatch_ElapsedMicroseconds(cc_uint64 beg, cc_uint64 end) {
 
 
 /*########################################################################################################################*
-*-------------------------------------------------------Crash handling----------------------------------------------------*
-*#########################################################################################################################*/
-#define IsNullDerefException(info) (info->si_signo == SIGSEGV && info->si_addr == 0)
-
-static const char* SignalDescribe(int type) {
-	switch (type) {
-	case SIGSEGV: return "SIGSEGV";
-	case SIGBUS:  return "SIGBUS";
-	case SIGILL:  return "SIGILL";
-	case SIGABRT: return "SIGABRT";
-	case SIGFPE:  return "SIGFPE";
-	}
-	return NULL;
-}
-
-static void SignalHandler(int sig, siginfo_t* info, void* ctx) {
-	cc_string msg; char msgBuffer[128 + 1];
-	struct sigaction sa = { 0 };
-	const char* desc;
-	int type, code;
-	cc_uintptr addr;
-
-	/* Uninstall handler to avoid chance of infinite loop */
-	sa.sa_handler = SIG_DFL;
-	sigaction(SIGSEGV, &sa, NULL);
-	sigaction(SIGBUS,  &sa, NULL);
-	sigaction(SIGILL,  &sa, NULL);
-	sigaction(SIGABRT, &sa, NULL);
-	sigaction(SIGFPE,  &sa, NULL);
-
-	type = info->si_signo;
-	code = info->si_code;
-	addr = (cc_uintptr)info->si_addr;
-	desc = SignalDescribe(type);
-
-	String_InitArray_NT(msg, msgBuffer);
-	if (IsNullDerefException(info)) {
-		String_Format1(&msg, "Unhandled NULL_POINTER_DEREF (code %i)", &code);
-	} else if (desc) {
-		String_Format3(&msg, "Unhandled %c (code %i) at %x", desc, &code, &addr);
-	} else {
-		String_Format3(&msg, "Unhandled signal %i (code %i) at %x", &type, &code, &addr);
-	}
-	msg.buffer[msg.length] = '\0';
-
-	#if defined CC_BUILD_ANDROID
-	/* deliberate Dalvik VM abort, try to log a nicer error for this */
-	if (type == SIGSEGV && addr == 0xDEADD00D) Platform_TryLogJavaError();
-	#endif
-	Logger_DoAbort(0, msg.buffer, ctx);
-}
-
-void CrashHandler_Install(void) {
-	struct sigaction sa = { 0 };
-	/* sigemptyset(&sa.sa_mask); */
-	/* NOTE: Calling sigemptyset breaks when using recent Android NDK and trying to run on old devices */
-	sa.sa_sigaction = SignalHandler;
-	sa.sa_flags     = SA_RESTART | SA_SIGINFO;
-
-	sigaction(SIGSEGV, &sa, NULL);
-	sigaction(SIGBUS,  &sa, NULL);
-	sigaction(SIGILL,  &sa, NULL);
-	sigaction(SIGABRT, &sa, NULL);
-	sigaction(SIGFPE,  &sa, NULL);
-}
-
-void Process_Abort2(cc_result result, const char* raw_msg) {
-	Logger_DoAbort(result, raw_msg, NULL);
-}
-
-
-/*########################################################################################################################*
 *-----------------------------------------------------Directory/File------------------------------------------------------*
 *#########################################################################################################################*/
 void Platform_EncodePath(cc_filepath* dst, const cc_string* path) {
@@ -951,7 +879,12 @@ cc_result Process_StartGame2(const cc_string* args, int numArgs) {
 	return Process_RawStart(path, argv);
 }
 #endif
+
 void Process_Exit(cc_result code) { exit(code); }
+
+void Process_Abort2(cc_result result, const char* raw_msg) {
+	Logger_DoAbort(result, raw_msg, NULL);
+}
 
 /* Opening browser/starting shell is not really standardised */
 #if defined CC_BUILD_ANDROID
@@ -1622,7 +1555,7 @@ int Platform_GetCommandLineArgs(int argc, STRING_REF char** argv, cc_string* arg
 	/* Sometimes a "-psn_0_[number]" argument is added before actual args */
 	if (argc) {
 		static const cc_string psn = String_FromConst("-psn_0_");
-		cc_string arg0 = String_FromReadonly(argv[0]);
+		cc_string arg0 = String_FromCStr(argv[0]);
 		if (String_CaselessStarts(&arg0, &psn)) { argc--; argv++; }
 	}
 	#endif
@@ -1635,7 +1568,7 @@ int Platform_GetCommandLineArgs(int argc, STRING_REF char** argv, cc_string* arg
 			Process_Abort("-d argument no longer supported - cd to desired working directory instead");
 			continue;
 		}
-		args[i] = String_FromReadonly(argv[i]);
+		args[i] = String_FromCStr(argv[i]);
 	}
 	return count;
 }
@@ -1656,11 +1589,11 @@ static cc_bool IsProblematicWorkingDirectory(void) {
 	const char* home;
 
 	IGNORE_RETURN_VALUE(getcwd(path, 2048));
-	curDir = String_FromReadonly(path);
+	curDir = String_FromCStr(path);
 	
 	home = getenv("HOME");
 	if (!home) return false;
-	homeDir = String_FromReadonly(home);
+	homeDir = String_FromCStr(home);
 	
 	if (String_Equals(&curDir, &homeDir)) {
 		Platform_LogConst("Working directory is $HOME! Changing to executable directory..");
@@ -1702,4 +1635,97 @@ cc_result Platform_SetDefaultCurrentDirectory(void) {
 	return chdir(path) == -1 ? errno : 0;
 }
 #endif
+
+
+/*########################################################################################################################*
+*-------------------------------------------------------Crash handling----------------------------------------------------*
+*#########################################################################################################################*/
+#define IsNullDerefException(info) (info->si_signo == SIGSEGV && info->si_addr == 0)
+
+static const char* SignalDescribe(int type) {
+	switch (type) {
+	case SIGSEGV: return "SIGSEGV";
+	case SIGBUS:  return "SIGBUS";
+	case SIGILL:  return "SIGILL";
+	case SIGABRT: return "SIGABRT";
+	case SIGFPE:  return "SIGFPE";
+	}
+	return NULL;
+}
+
+static void SignalHandler(int sig, siginfo_t* info, void* ctx) {
+	cc_string msg; char msgBuffer[128 + 1];
+	struct sigaction sa = { 0 };
+	const char* desc;
+	int type, code;
+	cc_uintptr addr;
+
+	/* Uninstall handler to avoid chance of infinite loop */
+	sa.sa_handler = SIG_DFL;
+	sigaction(SIGSEGV, &sa, NULL);
+	sigaction(SIGBUS,  &sa, NULL);
+	sigaction(SIGILL,  &sa, NULL);
+	sigaction(SIGABRT, &sa, NULL);
+	sigaction(SIGFPE,  &sa, NULL);
+
+	type = info->si_signo;
+	code = info->si_code;
+	addr = (cc_uintptr)info->si_addr;
+	desc = SignalDescribe(type);
+
+	String_InitArray_NT(msg, msgBuffer);
+	if (IsNullDerefException(info)) {
+		String_Format1(&msg, "Unhandled NULL_POINTER_DEREF (code %i)", &code);
+	} else if (desc) {
+		String_Format3(&msg, "Unhandled %c (code %i) at %x", desc, &code, &addr);
+	} else {
+		String_Format3(&msg, "Unhandled signal %i (code %i) at %x", &type, &code, &addr);
+	}
+	msg.buffer[msg.length] = '\0';
+
+	#if defined CC_BUILD_ANDROID
+	/* deliberate Dalvik VM abort, try to log a nicer error for this */
+	if (type == SIGSEGV && addr == 0xDEADD00D) Platform_TryLogJavaError();
+	#endif
+	Logger_DoAbort(0, msg.buffer, ctx);
+}
+
+void CrashHandler_Install(void) {
+	struct sigaction sa = { 0 };
+	/* sigemptyset(&sa.sa_mask); */
+	/* NOTE: Calling sigemptyset breaks when using recent Android NDK and trying to run on old devices */
+	sa.sa_sigaction = SignalHandler;
+	sa.sa_flags     = SA_RESTART | SA_SIGINFO;
+
+	sigaction(SIGSEGV, &sa, NULL);
+	sigaction(SIGBUS,  &sa, NULL);
+	sigaction(SIGILL,  &sa, NULL);
+	sigaction(SIGABRT, &sa, NULL);
+	sigaction(SIGFPE,  &sa, NULL);
+}
+
+#if defined CC_BUILD_ANDROID || defined CC_BUILD_LINUX
+	#include "posix/Plat_Linux.inc"
+#elif defined CC_BUILD_DARWIN
+	#include "posix/Plat_Darwin.inc"
+#elif defined CC_BUILD_SOLARIS
+	#include "posix/Plat_Solaris.inc"
+#elif defined CC_BUILD_NETBSD
+	#include "posix/Plat_NetBSD.inc"
+#elif defined CC_BUILD_FREEBSD
+	#include "posix/Plat_FreeBSD.inc"
+#elif defined CC_BUILD_OPENBSD
+	#include "posix/Plat_OpenBSD.inc"
+#elif defined CC_BUILD_HAIKU
+	#include "posix/Plat_Haiku.inc"
+#elif defined CC_BUILD_SERENITY
+	#include "posix/Plat_SerenityOS.inc"
+#elif defined CC_BUILD_IRIX
+	#include "posix/Plat_IRIX.inc"
+#else
+void CrashHandler_DumpRegisters(void* ctx, cc_string* str) {
+	/* Register dumping not implemented */
+}
+#endif
+
 #endif

@@ -116,7 +116,7 @@ void Gfx_SetVSync(cc_bool vsync) {
 	gfx_vsync = vsync;
 }
 
-void Gfx_OnWindowResize(int width, int height) { 
+void Gfx_OnWindowResize(void) { 
 }
 
 void Gfx_SetViewport(int x, int y, int w, int h) {
@@ -146,12 +146,15 @@ void Gfx_ClearColor(PackedCol color) {
 	GFX_CLEAR_COLOR = rgb | ((alpha & 0x1F) << 16) | ((polyID & 0x3F) << 24);
 }
 
-void Gfx_EndFrame(void) {
+void Gfx_EndFrame(void) { }
+
+void Gfx_PresentFrame(void) {
 	// W buffering is used for fog
 	// Unfortunately this results in 2D UI clipping into the world
 	//GFX_FLUSH = GL_WBUFFERING;
 
 	GFX_FLUSH = 0;
+
 	// TODO not needed?
 	cothread_yield_irq(IRQ_VBLANK);
 }

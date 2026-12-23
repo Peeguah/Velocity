@@ -297,7 +297,16 @@ void Gfx_DrawIndexedTris_T2fC4b(int verticesCount, int startVertex, DrawHints hi
 /*########################################################################################################################*
 *---------------------------------------------------------Textures--------------------------------------------------------*
 *#########################################################################################################################*/
-void Gfx_BindTexture(GfxResourceID texID) { setTexture(texID); }
+static void defaultSetTexture(GfxResourceID id) {
+	_glBindTexture(GL_TEXTURE_2D, ptr_to_uint(id));
+}
+
+typedef void (*SetGLTexture)(GfxResourceID id);
+static SetGLTexture setTexture = defaultSetTexture;
+
+void Gfx_BindTexture(GfxResourceID texID) { 
+	setTexture(texID); 
+}
 
 
 /*########################################################################################################################*
@@ -424,7 +433,7 @@ static void Gfx_RestoreState(void) {
 }
 
 cc_bool Gfx_WarnIfNecessary(void) {
-	cc_string renderer = String_FromReadonly((const char*)_glGetString(GL_RENDERER));
+	cc_string renderer = String_FromCStr((const char*)_glGetString(GL_RENDERER));
 
 	if (String_ContainsConst(&renderer, "llvmpipe")) {
 		Chat_AddRaw("&cSoftware rendering is being used, performance will greatly suffer.");
@@ -680,7 +689,7 @@ static void FallbackOpenGL(void) {
 /* No point in even trying for other systems */
 static void FallbackOpenGL(void) {
 	Logger_FailToStart("Only OpenGL 1.1 supported.\n\n" \
-		"Compile the game with CC_BUILD_GL11, or ask on the ClassiCube forums for it");
+		"Compile the game with CC_GFX_BACKEND=CC_GFX_BACKEND_GL11, or ask on the ClassiCube forums for it");
 }
 #endif
 
@@ -688,7 +697,7 @@ static void GLBackend_Init(void) {
 #if defined CC_BUILD_SYMBIAN
 	static const cc_string bgra_ext = String_FromConst("EXT_texture_format_BGRA8888");
 	static const cc_string bgra_sym = String_FromConst("GL_IMG_texture_format_BGRA8888");
-	cc_string extensions = String_FromReadonly((const char*)_glGetString(GL_EXTENSIONS));
+	cc_string extensions = String_FromCStr((const char*)_glGetString(GL_EXTENSIONS));
 	
 	cc_bool has_ext_bgra = String_CaselessContains(&extensions, &bgra_ext);
 	cc_bool has_sym_bgra = String_CaselessContains(&extensions, &bgra_sym);
@@ -714,7 +723,7 @@ static void GLBackend_Init(void) {
 
 	static const cc_string vboExt  = String_FromConst("GL_ARB_vertex_buffer_object");
 	static const cc_string bgraExt = String_FromConst("GL_EXT_bgra");
-	cc_string extensions = String_FromReadonly((const char*)_glGetString(GL_EXTENSIONS));
+	cc_string extensions = String_FromCStr((const char*)_glGetString(GL_EXTENSIONS));
 	const GLubyte* ver   = _glGetString(GL_VERSION);
 
 	/* Version string is always: x.y. (and whatever afterwards) */

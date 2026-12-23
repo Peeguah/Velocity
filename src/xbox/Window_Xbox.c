@@ -1,24 +1,22 @@
-#include "../Window.h"
+#define CC_ALWAYS_FULLSCREEN
+#define CC_NO_CURSOR
+#define CC_VIRTUAL_KEYBOARD
+#include "../_WindowBase.h"
 #include "../Platform.h"
 #include "../Input.h"
 #include "../Event.h"
-#include "../Graphics.h"
 #include "../String_.h"
 #include "../Funcs.h"
 #include "../Bitmap.h"
 #include "../Errors.h"
 #include "../ExtMath.h"
 #include "../Options.h"
-#include "../VirtualKeyboard.h"
 #include "../VirtualDialog.h"
 
 #include <hal/video.h>
 #include <usbh_lib.h>
 #include <xid_driver.h>
 #include <pbkit/pbkit.h>
-
-struct _DisplayData DisplayInfo;
-struct cc_window WindowInfo;
 
 void Window_PreInit(void) {
 	XVideoSetMode(640, 480, 32, REFRESH_DEFAULT); // TODO not call
@@ -53,17 +51,8 @@ void Window_Create3D(int width, int height) { Window_Main.Is3D = true;  }
 
 void Window_Destroy(void) { }
 
-void Window_SetTitle(const cc_string* title) { }
 void Clipboard_GetText(cc_string* value) { }
 void Clipboard_SetText(const cc_string* value) { }
-
-int Window_GetWindowState(void) { return WINDOW_STATE_FULLSCREEN; }
-cc_result Window_EnterFullscreen(void) { return 0; }
-cc_result Window_ExitFullscreen(void)  { return 0; }
-int Window_IsObscured(void)            { return 0; }
-
-void Window_Show(void) { }
-void Window_SetSize(int width, int height) { }
 
 void Window_RequestClose(void) {
 	Event_RaiseVoid(&WindowEvents.Closing);
@@ -107,18 +96,28 @@ static const BindMapping defaults_xbox[BIND_COUNT] = {
 	[BIND_HOTBAR_RIGHT] = { CCPAD_ZR    }
 };
 
-static xid_dev_t* xid_ctrl;
-static xid_gamepad_in gp_state;
+static struct XboxController {
+	const xid_dev_t* device;
+	xid_gamepad_in gp_state;
+} controllers[4];
 
-// TODO No idea if this even works
-static void OnDataReceived(UTR_T* utr) {
-	xid_dev_t* xid_dev = (xid_dev_t*)utr->context;
+static struct XboxController* FindController(const xid_dev_t* dev) {
+	for (int i = 0; i < Array_Elems(controllers); i++)
+	{
+		if (controllers[i].device == dev) return &controllers[i];
+	}
+	return NULL;
+}
 
-	if (utr->status < 0 || !xid_ctrl || xid_dev != xid_ctrl) return;
+static void on_data_received(UTR_T* utr) {
+	xid_dev_t* dev = (xid_dev_t*)utr->context;
+	if (utr->status < 0) return;
 
-	int len = min(utr->xfer_len, sizeof(gp_state));
-	Mem_Copy(&gp_state, utr->buff, len);
-	int mods = gp_state.dButtons;
+	struct XboxController* ctrl = FindController(dev);
+	if (!ctrl) return;
+
+	int len = min(utr->xfer_len, sizeof(ctrl->gp_state));
+	Mem_Copy(&ctrl->gp_state, utr->buff, len);
 
 	// queue USB transfer again
 	// TODO don't call
@@ -127,32 +126,38 @@ static void OnDataReceived(UTR_T* utr) {
 	usbh_int_xfer(utr);
 }
 
-static void OnDeviceChanged(xid_dev_t *xid_dev__, int status__) {
-    Platform_LogConst("Getting devices..");
-    xid_dev_t* xid_dev = usbh_xid_get_device_list();
-    Platform_LogConst("Devices check");
-	
-    for (; xid_dev; xid_dev = xid_dev->next)
-    {
-    	int DEV = xid_dev->xid_desc.bType;
-    	Platform_Log1("DEVICE: %i", &DEV);
-        if (xid_dev->xid_desc.bType != XID_TYPE_GAMECONTROLLER)
-        	continue;
-        	
-        xid_ctrl = xid_dev;
-        usbh_xid_read(xid_dev, 0, OnDataReceived);
-        return;
-    }
-    xid_ctrl = NULL;
+static void on_device_connected(xid_dev_t* dev, int status) {
+	cc_uintptr addr = (cc_uintptr)dev;
+    int type = dev->xid_desc.bType;
+
+    Platform_Log2("USB DEVICE %x = %i", &addr, &type);
+	if (type != XID_TYPE_GAMECONTROLLER) return;
+	if (FindController(dev))             return;
+
+	for (int i = 0; i < Array_Elems(controllers); i++)
+	{
+		if (controllers[i].device) continue;
+
+		controllers[i].device = dev;
+        usbh_xid_read(dev, 0, on_data_received);
+		return;
+	}
+}
+
+static void on_device_disconnected(xid_dev_t* dev, int status) {
+    for (int i = 0; i < Array_Elems(controllers); i++)
+	{
+		if (controllers[i].device == dev) controllers[i].device = NULL;
+	}
+	Gamepad_Disconnect((cc_uintptr)dev);
 }
 
 void Gamepads_PreInit(void) {
 #ifndef CC_BUILD_CXBX
 	usbh_core_init();
-	usbh_xid_init();
 	
-	usbh_install_xid_conn_callback(OnDeviceChanged, OnDeviceChanged);
-	OnDeviceChanged(NULL, 0); // TODO useless call?
+	usbh_install_xid_conn_callback(on_device_connected, on_device_disconnected);
+	usbh_xid_init();
 #endif
 }
 
@@ -204,12 +209,16 @@ void Gamepads_Process(float delta) {
 #ifndef CC_BUILD_CXBX
 	usbh_pooling_hubs();
 #endif
-	if (!xid_ctrl) return;
-	int port = Gamepad_Connect(0xB0, defaults_xbox);
+	for (int i = 0; i < Array_Elems(controllers); i++)
+	{
+		struct XboxController* c = &controllers[i];
+		if (!c->device) continue;
+		int port = Gamepad_Connect((cc_uintptr)c->device, defaults_xbox);
 	
-	HandleButtons(port, &gp_state);
-	HandleJoystick(port, PAD_AXIS_LEFT,  gp_state.leftStickX,  gp_state.leftStickY,  delta);
-	HandleJoystick(port, PAD_AXIS_RIGHT, gp_state.rightStickX, gp_state.rightStickY, delta);
+		HandleButtons(port, &c->gp_state);
+		HandleJoystick(port, PAD_AXIS_LEFT,  c->gp_state.leftStickX,  c->gp_state.leftStickY,  delta);
+		HandleJoystick(port, PAD_AXIS_RIGHT, c->gp_state.rightStickX, c->gp_state.rightStickY, delta);
+	}
 }
 
 
@@ -234,23 +243,6 @@ void Window_DrawFramebuffer(Rect2D r, struct Bitmap* bmp) {
 void Window_FreeFramebuffer(struct Bitmap* bmp) {
 	pb_show_front_screen();
 	bmp->scan0 = NULL;
-}
-
-
-/*########################################################################################################################*
-*------------------------------------------------------Soft keyboard------------------------------------------------------*
-*#########################################################################################################################*/
-void OnscreenKeyboard_Open(struct OpenKeyboardArgs* args) {
-	if (Input.Sources & INPUT_SOURCE_NORMAL) return;
-	VirtualKeyboard_Open(args);
-}
-
-void OnscreenKeyboard_SetText(const cc_string* text) {
-	VirtualKeyboard_SetText(text);
-}
-
-void OnscreenKeyboard_Close(void) {
-	VirtualKeyboard_Close();
 }
 
 

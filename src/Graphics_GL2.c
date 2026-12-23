@@ -195,7 +195,7 @@ static float _texX, _texY;
 /* shader programs (emulate fixed function) */
 static struct GLShader {
 	int features;     /* what features are enabled for this shader */
-	int uniforms;     /* which associated uniforms need to be resent to GPU */
+	int dirty_unis;   /* which associated uniforms need to be resent to GPU */
 	GLuint program;   /* OpenGL program ID (0 if not yet compiled) */
 	int locations[5]; /* location of uniforms (not constant) */
 } shaders[6 * 3] = {
@@ -396,38 +396,34 @@ static void CompileProgram(struct GLShader* shader) {
 static void DirtyUniform(int uniform) {
 	int i;
 	for (i = 0; i < Array_Elems(shaders); i++) {
-		shaders[i].uniforms |= uniform;
+		shaders[i].dirty_unis |= uniform;
 	}
 }
 
 /* Sends changed uniforms to the GPU for current program */
 static void ReloadUniforms(void) {
 	struct GLShader* s = gfx_activeShader;
-	if (!s) return; /* NULL if context is lost */
+	if (!s || !s->dirty_unis) return; /* NULL if context is lost */
 
-	if (s->uniforms & UNI_MVP_MATRIX) {
+	if (s->dirty_unis & UNI_MVP_MATRIX) {
 		glUniformMatrix4fv(s->locations[0], 1, false, (float*)&_mvp);
-		s->uniforms &= ~UNI_MVP_MATRIX;
 	}
-	if ((s->uniforms & UNI_TEX_OFFSET) && (s->features & FTR_TEX_OFFSET)) {
+	if ((s->dirty_unis & UNI_TEX_OFFSET) && (s->features & FTR_TEX_OFFSET)) {
 		glUniform2f(s->locations[1], _texX, _texY);
-		s->uniforms &= ~UNI_TEX_OFFSET;
 	}
-	if ((s->uniforms & UNI_FOG_COL) && (s->features & FTR_HASANY_FOG)) {
+	if ((s->dirty_unis & UNI_FOG_COL) && (s->features & FTR_HASANY_FOG)) {
 		glUniform3f(s->locations[2], PackedCol_R(gfx_fogColor) / 255.0f, PackedCol_G(gfx_fogColor) / 255.0f,
 									 PackedCol_B(gfx_fogColor) / 255.0f);
-		s->uniforms &= ~UNI_FOG_COL;
 	}
-	if ((s->uniforms & UNI_FOG_END) && (s->features & FTR_LINEAR_FOG)) {
+	if ((s->dirty_unis & UNI_FOG_END) && (s->features & FTR_LINEAR_FOG)) {
 		glUniform1f(s->locations[3], 1.0f / gfx_fogEnd);
-		s->uniforms &= ~UNI_FOG_END;
 	}
-	if ((s->uniforms & UNI_FOG_DENS) && (s->features & FTR_DENSIT_FOG)) {
+	if ((s->dirty_unis & UNI_FOG_DENS) && (s->features & FTR_DENSIT_FOG)) {
 		/* See https://docs.microsoft.com/en-us/previous-versions/ms537113(v%3Dvs.85) */
 		/* The equation for EXP mode is exp(-density * z), so just negate density here */
 		glUniform1f(s->locations[4], -gfx_fogDensity);
-		s->uniforms &= ~UNI_FOG_DENS;
 	}
+	s->dirty_unis = 0;
 }
 
 /* Switches program to one that duplicates current fixed function state */
@@ -464,7 +460,8 @@ void Gfx_BindTexture(GfxResourceID texId) {
 	/*   WebGL/OpenGL ES - pure black 1x1 texture */
 	/* So for consistency, always use a 1x1 pure white texture */
 	if (!texId) texId = white_square;
-	setTexture(texId);
+
+	glBindTexture(GL_TEXTURE_2D, ptr_to_uint(texId));
 }
 
 
@@ -545,7 +542,7 @@ static void GLBackend_Init(void) {
 	static const cc_string bgra_ext = String_FromConst("EXT_texture_format_BGRA8888");
 	static const cc_string bgra_apl = String_FromConst("APPLE_texture_format_BGRA8888");
 	static const cc_string bgra_sym = String_FromConst("GL_IMG_texture_format_BGRA8888");
-	cc_string extensions = String_FromReadonly((const char*)_glGetString(GL_EXTENSIONS));
+	cc_string extensions = String_FromCStr((const char*)_glGetString(GL_EXTENSIONS));
 	
 	cc_bool has_ext_bgra = String_CaselessContains(&extensions, &bgra_ext);
 	cc_bool has_apl_bgra = String_CaselessContains(&extensions, &bgra_apl);
@@ -619,7 +616,7 @@ static void Gfx_RestoreState(void) {
 }
 
 cc_bool Gfx_WarnIfNecessary(void) { 
-	cc_string renderer = String_FromReadonly((const char*)glGetString(GL_RENDERER));
+	cc_string renderer = String_FromCStr((const char*)glGetString(GL_RENDERER));
 
 	if (String_ContainsConst(&renderer, "llvmpipe")) {
 		Chat_AddRaw("&cSoftware rendering is being used, performance will greatly suffer.");

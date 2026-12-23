@@ -120,11 +120,29 @@ $(BUILD_DIR_APP)/PkgInfo: misc/ios/PkgInfo
 	cp $^ $@
 
 
-$(FULL_TARGET).ipa: $(BUILD_DIR_APP)/$(TARGET) $(BUILD_DIR_APP)/Assets.car $(BUILD_DIR_APP)/Info.plist $(BUILD_DIR_APP)/PkgInfo
+#$(FULL_TARGET).ipa: $(BUILD_DIR_APP)/$(TARGET) $(BUILD_DIR_APP)/Assets.car $(BUILD_DIR_APP)/Info.plist $(BUILD_DIR_APP)/PkgInfo
+$(FULL_TARGET).ipa: $(BUILD_DIR_APP)/$(TARGET) $(BUILD_DIR_APP)/Info.plist $(BUILD_DIR_APP)/PkgInfo
 	rm -rf Payload
 	mkdir -p Payload
 	cp -R $(BUILD_DIR_APP) Payload
 	mv Payload/$(FULL_TARGET).app Payload/$(TARGET).app
+	# BEGIN legacy icons (TODO add missing ones)
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_40.png  Payload/$(TARGET).app/AppIcon20x20@2x.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_40.png  Payload/$(TARGET).app/AppIcon20x20@2x~ipad.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_40.png  Payload/$(TARGET).app/AppIcon40x40~ipad.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_57.png  Payload/$(TARGET).app/AppIcon57x57.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_72.png  Payload/$(TARGET).app/AppIcon72x72.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_76.png  Payload/$(TARGET).app/AppIcon76x76~ipad.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_80.png  Payload/$(TARGET).app/AppIcon40x40@2x.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_80.png  Payload/$(TARGET).app/AppIcon40x40@2x~ipad.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_114.png Payload/$(TARGET).app/AppIcon57x57@2x.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_144.png Payload/$(TARGET).app/AppIcon72x72@2x.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_120.png Payload/$(TARGET).app/AppIcon40x40@3x.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_120.png Payload/$(TARGET).app/AppIcon60x60@2x.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_152.png Payload/$(TARGET).app/AppIcon76x76@2x~ipad.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_167.png Payload/$(TARGET).app/AppIcon83.5x83.5@2x~ipad.png
+	cp misc/ios/Assets.xcassets/AppIcon.appiconset/CC_180.png Payload/$(TARGET).app/AppIcon60x60@3x.png
+	# END legacy icons
 	zip -r $(FULL_TARGET).ipa Payload
 
 

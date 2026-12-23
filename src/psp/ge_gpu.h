@@ -78,6 +78,8 @@ enum GE_COMMANDS {
 	GE_SET_Z_RANGE_MIN          = 0xD6,
 	GE_SET_Z_RANGE_MAX          = 0xD7,
 
+	GE_SET_DEPTH_FUNC           = 0xDE,
+
 	GE_SET_DEPTH_MASK           = 0xE7,
 	GE_SET_COLOR_MASK           = 0xE8,
 	GE_SET_ALPHA_MASK           = 0xE9, 	
@@ -311,7 +313,6 @@ static CC_INLINE void GE_set_fog_range(float range) {
 }
 
 
-
 /*########################################################################################################################*
 *------------------------------------------------------Utilities----------------------------------------------------------*
 *#########################################################################################################################*/
@@ -331,4 +332,8 @@ static void* GE_ReserveListSpace(int size) {
 
 	GE_UpdateStallAddr();
 	return (char*)gu_list->current - size;
+}
+
+static void GE_reset_cached_state(void) {
+	last_base = -1;
 }

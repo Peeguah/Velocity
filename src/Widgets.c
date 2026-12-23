@@ -18,6 +18,7 @@
 #include "Input.h"
 #include "InputHandler.h"
 #include "Launcher.h"
+#include "Protocol.h"
 
 static void Widget_NullFunc(void* widget) { }
 static int  Widget_Pointer(void* elem, int id, int x, int y) { return false; }
@@ -102,7 +103,7 @@ void TextWidget_Set(struct TextWidget* w, const cc_string* text, struct FontDesc
 }
 
 void TextWidget_SetConst(struct TextWidget* w, const char* text, struct FontDesc* font) {
-	cc_string str = String_FromReadonly(text);
+	cc_string str = String_FromCStr(text);
 	TextWidget_Set(w, &str, font);
 }
 
@@ -175,20 +176,23 @@ static void ButtonWidget_Render(void* widget) {
 }
 
 static PackedCol ButtonWidget_BackColor(struct ButtonWidget* w) {
-	GfxResourceID id = Gui.ClassicTexture ? Gui.GuiClassicTex : Gui.GuiTex;
+	GfxResourceID tex = Gui.ClassicTexture ? Gui.GuiClassicTex : Gui.GuiTex;
 	struct LauncherTheme theme;
+	PackedCol color;
+	if (tex) return w->color;
 
-	if (id) return w->color;
-#ifdef CC_BUILD_WEB /* TODO refactor web handling */
-	return w->color;
+	/* Avoid white button background when no GUI textures */
+#ifdef CC_BUILD_NOLAUNCHER
+	/* Same as Launcher_ClassicTheme */
+	color = PackedCol_Make(111, 111, 111, 255);
 #else
-	/* Avoid white button background */
 	LauncherTheme_Load(&theme);
 
-	return PackedCol_Make(BitmapCol_R(theme.ButtonForeColor), 
+	color = PackedCol_Make(BitmapCol_R(theme.ButtonForeColor), 
 						  BitmapCol_G(theme.ButtonForeColor), 
 						  BitmapCol_B(theme.ButtonForeColor), 255);
 #endif
+	return PackedCol_Tint(color, w->color);
 }
 
 static void ButtonWidget_BuildMesh(void* widget, struct VertexTextured** vertices) {
@@ -283,7 +287,7 @@ void ButtonWidget_Set(struct ButtonWidget* w, const cc_string* text, struct Font
 }
 
 void ButtonWidget_SetConst(struct ButtonWidget* w, const char* text, struct FontDesc* font) {
-	cc_string str = String_FromReadonly(text);
+	cc_string str = String_FromCStr(text);
 	ButtonWidget_Set(w, &str, font);
 }
 
@@ -428,14 +432,19 @@ void ScrollbarWidget_Create(struct ScrollbarWidget* w, int width) {
 *------------------------------------------------------HotbarWidget-------------------------------------------------------*
 *#########################################################################################################################*/
 #define HotbarWidget_TileX(w, idx) (int)(w->x + w->slotXOffset + w->slotWidth * (idx))
+#define HotbarWidget_OutlineTex() (Gui.ClassicTexture ? Gui.GuiClassicTex : Gui.GuiTex)
+
+#define HOTBAR_FALLBACK_OUTLINE_COLOR  PackedCol_Make( 70,  70,  70, 255)
+#define HOTBAR_FALLBACK_SELECTED_COLOR PackedCol_Make(130, 130, 130, 255)
 
 static void HotbarWidget_BuildOutlineMesh(struct HotbarWidget* w, struct VertexTextured** vertices) {
+	GfxResourceID tex = HotbarWidget_OutlineTex();
 	int x;
-	Gfx_Make2DQuad(&w->backTex, PACKEDCOL_WHITE, vertices);
+	Gfx_Make2DQuad(&w->backTex, tex ? PACKEDCOL_WHITE : HOTBAR_FALLBACK_OUTLINE_COLOR, vertices);
 
 	x = HotbarWidget_TileX(w, Inventory.SelectedIndex);
 	w->selTex.x = (int)(x - w->selWidth / 2);
-	Gfx_Make2DQuad(&w->selTex, PACKEDCOL_WHITE, vertices);
+	Gfx_Make2DQuad(&w->selTex, tex ? PACKEDCOL_WHITE : HOTBAR_FALLBACK_SELECTED_COLOR, vertices);
 }
 
 static void HotbarWidget_BuildEntriesMesh(struct HotbarWidget* w, struct VertexTextured** vertices) {
@@ -467,10 +476,7 @@ static void HotbarWidget_BuildMesh(void* widget, struct VertexTextured** vertice
 
 
 static void HotbarWidget_RenderOutline(struct HotbarWidget* w, int offset) {
-	GfxResourceID tex;
-	tex = Gui.ClassicTexture ? Gui.GuiClassicTex : Gui.GuiTex;
-
-	Gfx_BindTexture(tex);
+	Gfx_BindTexture(HotbarWidget_OutlineTex());
 	Gfx_DrawVb_IndexedTris_Range(8, offset, DRAW_HINT_SPRITE);
 }
 
@@ -932,6 +938,7 @@ static int TableWidget_PointerDown(void* widget, int id, int x, int y) {
 		return TOUCH_TYPE_GUI;
 	} else if (w->selectedIndex != -1 && w->blocks[w->selectedIndex] != BLOCK_AIR) {
 		Inventory_SetSelectedBlock(w->blocks[w->selectedIndex]);
+		CPE_SendNotifyAction(NOTIFY_ACTION_INVENTORY_SELECTED, w->blocks[w->selectedIndex]);
 		w->pendingClose = true;
 		return TOUCH_TYPE_GUI;
 	} else if (Gui_Contains(Table_X(w), Table_Y(w), Table_Width(w), Table_Height(w), x, y)) {

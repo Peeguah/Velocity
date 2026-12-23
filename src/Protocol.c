@@ -98,7 +98,7 @@ static struct CpeExt
 	extTeleport_Ext     = { "ExtEntityTeleport", 1 },
 	lightingMode_Ext    = { "LightingMode", 1 },
 	cinematicGui_Ext    = { "CinematicGui", 1 },
-	notifyAction_Ext    = { "NotifyAction", 1 },
+	notifyAction_Ext    = { "NotifyAction", 2 },
 	toggleBlockList_Ext = { "ToggleBlockList", 1 },
 	extTextures_Ext     = { "ExtendedTextures", 1 },
 	extBlocks_Ext       = { "ExtendedBlocks", 1 };
@@ -929,18 +929,31 @@ void CPE_SendNotifyAction(int action, cc_uint16 value) {
 	Server.SendData(data, 5);
 }
 
-void CPE_SendNotifyPositionAction(int action, int x, int y, int z) {
-	cc_uint8 data[9];
+void CPE_SendNotifyPositionAction(int action, Vec3 pos) {
+	int x, y, z;
+	cc_uint8 tmp[15];
+	cc_uint8* data = tmp;
 	if (!Server.SupportsNotifyAction) return;
 
-	data[0] = OPCODE_NOTIFY_POSITION_ACTION;
+	x = (int)(pos.x * 32);
+	y = (int)(pos.y * 32) + 51;
+	z = (int)(pos.z * 32);
+
+	*data++ = OPCODE_NOTIFY_POSITION_ACTION;
 	{
-		Mem_WriteU16_BE(data + 1, action);
-		Mem_WriteU16_BE(data + 3, x);
-		Mem_WriteU16_BE(data + 5, y);
-		Mem_WriteU16_BE(data + 7, z);
+		Mem_WriteU16_BE(data, action); data += 2;
+		if (IsSupported(extEntityPos_Ext)) {
+			Mem_WriteU32_BE(data, x); data += 4;
+			Mem_WriteU32_BE(data, y); data += 4;
+			Mem_WriteU32_BE(data, z); data += 4;
+		}
+		else {
+			Mem_WriteU16_BE(data, x); data += 2;
+			Mem_WriteU16_BE(data, y); data += 2;
+			Mem_WriteU16_BE(data, z); data += 2;
+		}
 	}
-	Server.SendData(data, 9);
+	Server.SendData(tmp, (cc_uint32)(data - tmp));
 }
 
 void CPE_SendExtInfo(int extsCount) {
@@ -990,7 +1003,7 @@ static void CPE_SendCpeExtInfoReply(void) {
 	for (i = 0; i < Array_Elems(cpe_clientExtensions); i++)
 	{
 		ext  = cpe_clientExtensions[i];
-		name = String_FromReadonly(ext->name);
+		name = String_FromCStr(ext->name);
 		ver  = ext->serverVersion ? ext->serverVersion : ext->clientVersion;
 		/* Don't reply with version higher than what server supports to workaround some buggy server software */
 
@@ -1046,11 +1059,12 @@ static void CPE_ExtEntry(cc_uint8* data) {
 		if (ext->serverVersion == 1) return;
 		Protocol.Sizes[OPCODE_DEFINE_BLOCK_EXT] += 3;
 	} else if (ext == &extEntityPos_Ext) {
-		Protocol.Sizes[OPCODE_ENTITY_TELEPORT]     += 6;
-		Protocol.Sizes[OPCODE_ADD_ENTITY]          += 6;
-		Protocol.Sizes[OPCODE_EXT_ADD_ENTITY2]     += 6;
-		Protocol.Sizes[OPCODE_SET_SPAWNPOINT]      += 6;
-		Protocol.Sizes[OPCODE_ENTITY_TELEPORT_EXT] += 6;
+		Protocol.Sizes[OPCODE_ENTITY_TELEPORT]        += 6;
+		Protocol.Sizes[OPCODE_ADD_ENTITY]             += 6;
+		Protocol.Sizes[OPCODE_EXT_ADD_ENTITY2]        += 6;
+		Protocol.Sizes[OPCODE_SET_SPAWNPOINT]         += 6;
+		Protocol.Sizes[OPCODE_ENTITY_TELEPORT_EXT]    += 6;
+		Protocol.Sizes[OPCODE_NOTIFY_POSITION_ACTION] += 6;
 	} else if (ext == &fastMap_Ext) {
 		Protocol.Sizes[OPCODE_LEVEL_BEGIN] += 4;
 	} else if (ext == &envMapAspect_Ext) {
@@ -1061,7 +1075,7 @@ static void CPE_ExtEntry(cc_uint8* data) {
 			Protocol.Sizes[OPCODE_DEFINE_MODEL_PART] = 167;
 		}
 	} else if (ext == &notifyAction_Ext) {
-		Server.SupportsNotifyAction = true;
+		if (ext->serverVersion == 2) Server.SupportsNotifyAction = true;
 	}
 #ifdef EXTENDED_TEXTURES
 	else if (ext == &extTextures_Ext) {
@@ -1303,7 +1317,7 @@ static void CPE_ExtAddEntity2(cc_uint8* data) {
 static void CPE_BulkBlockUpdate(cc_uint8* data) {
 	cc_int32 indices[BULK_MAX_BLOCKS];
 	BlockID blocks[BULK_MAX_BLOCKS];
-	int index, i;
+	int index, i, volume;
 	int x, y, z;
 	int count = 1 + *data++;
 
@@ -1318,7 +1332,8 @@ static void CPE_BulkBlockUpdate(cc_uint8* data) {
 	data += BULK_MAX_BLOCKS;
 
 	if (IsSupported(extBlocks_Ext)) {
-		for (i = 0; i < count; i += 4) {
+		for (i = 0; i < count; i += 4) 
+		{
 			cc_uint8 flags = data[i >> 2];
 			blocks[i + 0] |= (BlockID)((flags & 0x03) << 8);
 			blocks[i + 1] |= (BlockID)((flags & 0x0C) << 6);
@@ -1328,9 +1343,11 @@ static void CPE_BulkBlockUpdate(cc_uint8* data) {
 		data += BULK_MAX_BLOCKS / 4;
 	}
 
-	for (i = 0; i < count; i++) {
+	volume = World.Width * World.Height * World.Length;
+	for (i = 0; i < count; i++) 
+	{
 		index = indices[i];
-		if (index < 0 || index >= World.Volume) continue;
+		if (index < 0 || index >= volume) continue;
 		World_Unpack(index, x, y, z);
 
 #ifdef EXTENDED_BLOCKS
@@ -2006,7 +2023,7 @@ static void OnReset(void) {
 #else
 void CPE_SendPlayerClick(int button, cc_bool pressed, cc_uint8 targetId, struct RayTracer* t) { }
 void CPE_SendNotifyAction(int action, cc_uint16 value) { }
-void CPE_SendNotifyPositionAction(int action, int x, int y, int z) { }
+void CPE_SendNotifyPositionAction(int action, Vec3 pos) { }
 
 static void OnInit(void) { }
 

@@ -240,14 +240,6 @@ void Gfx_DeleteTexture(GfxResourceID* texId) {
 	*texId = 0;
 }
 
-
-static void defaultSetTexture(GfxResourceID id) {
-	_glBindTexture(GL_TEXTURE_2D, ptr_to_uint(id));
-}
-
-typedef void (*SetGLTexture)(GfxResourceID id);
-static SetGLTexture setTexture = defaultSetTexture;
-
 void Gfx_EnableMipmaps(void) { }
 void Gfx_DisableMipmaps(void) { }
 
@@ -377,7 +369,7 @@ static void AppendVRAMStats(cc_string* info) {
 
 	/* NOTE: glGetString returns UTF8, but for simplicity is treated as code page 437 */
 	const char* extensions = (const char*)_glGetString(GL_EXTENSIONS);
-	cc_string exts = String_FromReadonly(extensions);
+	cc_string exts = String_FromCStr(extensions);
 	if (!String_CaselessContains(&exts, &memExt)) return;
 
 	_glGetIntegerv(_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX,        &dediKB);
@@ -416,7 +408,9 @@ void Gfx_ClearBuffers(GfxBuffers buffers) {
 	_glClear(targets); 
 }
 
-void Gfx_EndFrame(void) {
+void Gfx_EndFrame(void) { }
+
+void Gfx_PresentFrame(void) {
 #if CC_GFX_BACKEND == CC_GFX_BACKEND_GL1
 	if (Window_IsObscured()) {
 		TickReducedPerformance();
@@ -433,8 +427,8 @@ void Gfx_EndFrame(void) {
 	if (!GLContext_SwapBuffers()) Gfx_LoseContext("GLContext lost");
 }
 
-void Gfx_OnWindowResize(int width, int height) {
-	Gfx_SetViewport(0, 0, width, height);
+void Gfx_OnWindowResize(void) {
+	Gfx_SetViewport(0, 0, Gfx.TargetWidth, Gfx.TargetHeight);
 	/* With cocoa backend, in some cases [NSOpenGLContext update] will actually */
 	/*  call glViewport with the size of the window framebuffer */
 	/*  https://github.com/glfw/glfw/issues/80 */
@@ -446,14 +440,14 @@ void Gfx_OnWindowResize(int width, int height) {
 }
 
 void Gfx_SetViewport(int x, int y, int w, int h) {
-	_glViewport(x, Game.Height - h - y, w, h);
+	_glViewport(x, Gfx.TargetHeight - h - y, w, h);
 }
 
 void Gfx_SetScissor(int x, int y, int w, int h) {
-	cc_bool enabled = x != 0 || y != 0 || w != Game.Width || h != Game.Height;
+	cc_bool enabled = x != 0 || y != 0 || w != Gfx.TargetWidth || h != Gfx.TargetHeight;
 	if (enabled) { _glEnable(GL_SCISSOR_TEST); } else { _glDisable(GL_SCISSOR_TEST); }
 
-	_glScissor(x, Game.Height - h - y, w, h);
+	_glScissor(x, Gfx.TargetHeight - h - y, w, h);
 }
 
 static cc_bool UnlockVb(GfxResourceID vb);
